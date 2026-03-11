@@ -401,17 +401,17 @@
     <script type="module">
         import { collection, doc, setDoc, getDoc, getDocs, onSnapshot, query } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
 
-        // 设备ID管理
-        let deviceId = localStorage.getItem('deviceId') || '';
-        if (deviceId) {
-            document.getElementById('deviceIdInput').value = deviceId;
+        // 设备ID管理 - 使用 window 对象使其全局可访问
+        window.deviceId = localStorage.getItem('deviceId') || '';
+        if (window.deviceId) {
+            document.getElementById('deviceIdInput').value = window.deviceId;
         }
 
         window.setDeviceId = function() {
             const input = document.getElementById('deviceIdInput');
-            deviceId = input.value.trim() || 'default';
-            localStorage.setItem('deviceId', deviceId);
-            alert('设备标识已设置：' + deviceId);
+            window.deviceId = input.value.trim() || 'default';
+            localStorage.setItem('deviceId', window.deviceId);
+            alert('设备标识已设置：' + window.deviceId);
             loadDataFromCloud();
         };
 
@@ -566,7 +566,7 @@
 
         // 更新状态到云端
         window.updateJobStatus = async function(jobId, status) {
-            if (!deviceId) {
+            if (!window.deviceId) {
                 alert('请先设置设备标识！');
                 return;
             }
@@ -576,9 +576,9 @@
             indicator.classList.add('show');
             
             try {
-                await setDoc(doc(window.db, 'jobs', `${deviceId}_${jobId}`), {
+                await setDoc(doc(window.db, 'jobs', `${window.deviceId}_${jobId}`), {
                     jobId: jobId,
-                    deviceId: deviceId,
+                    deviceId: window.deviceId,
                     status: status,
                     updatedAt: new Date().toISOString()
                 }, { merge: true });
@@ -595,12 +595,12 @@
         };
 
         window.saveDate = async function(jobId, date) {
-            if (!deviceId) return;
+            if (!window.deviceId) return;
             
             try {
-                await setDoc(doc(window.db, 'jobs', `${deviceId}_${jobId}`), {
+                await setDoc(doc(window.db, 'jobs', `${window.deviceId}_${jobId}`), {
                     jobId: jobId,
-                    deviceId: deviceId,
+                    deviceId: window.deviceId,
                     applyDate: date,
                     updatedAt: new Date().toISOString()
                 }, { merge: true });
@@ -610,12 +610,12 @@
         };
 
         window.saveNotes = async function(jobId, notes) {
-            if (!deviceId) return;
+            if (!window.deviceId) return;
             
             try {
-                await setDoc(doc(window.db, 'jobs', `${deviceId}_${jobId}`), {
+                await setDoc(doc(window.db, 'jobs', `${window.deviceId}_${jobId}`), {
                     jobId: jobId,
-                    deviceId: deviceId,
+                    deviceId: window.deviceId,
                     notes: notes,
                     updatedAt: new Date().toISOString()
                 }, { merge: true });
@@ -636,7 +636,7 @@
 
         // 从云端加载数据
         async function loadDataFromCloud() {
-            if (!deviceId) {
+            if (!window.deviceId) {
                 document.getElementById('loading').textContent = '请设置设备标识以同步数据';
                 renderJobs();
                 return;
@@ -648,7 +648,7 @@
                 
                 querySnapshot.forEach((doc) => {
                     const data = doc.data();
-                    if (data.deviceId === deviceId) {
+                    if (data.deviceId === window.deviceId) {
                         // 更新UI
                         const card = document.querySelector(`[data-id="${data.jobId}"]`);
                         if (card) {
@@ -680,12 +680,12 @@
 
         // 实时监听数据变化
         function setupRealtimeListener() {
-            if (!deviceId) return;
+            if (!window.deviceId) return;
             
             onSnapshot(collection(window.db, 'jobs'), (snapshot) => {
                 snapshot.docChanges().forEach((change) => {
                     const data = change.doc.data();
-                    if (data.deviceId === deviceId && change.type !== 'removed') {
+                    if (data.deviceId === window.deviceId && change.type !== 'removed') {
                         const card = document.querySelector(`[data-id="${data.jobId}"]`);
                         if (card) {
                             const statusSelect = card.querySelector('.status-select');
