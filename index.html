@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI产品校招投递清单 - 云端同步版</title>
+    <script type="module">
+        // Firebase配置
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+        import { getFirestore, collection, doc, setDoc, getDoc, getDocs, onSnapshot, query } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCrf2Eva7R3Cjs1ZhlBfoHNUMTSc5cLjxk",
+            authDomain: "ai-product-job-tracker.firebaseapp.com",
+            projectId: "ai-product-job-tracker",
+            storageBucket: "ai-product-job-tracker.firebasestorage.app",
+            messagingSenderId: "911695113436",
+            appId: "1:911695113436:web:2b40102437279eb8d35819"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // 全局变量
+        window.db = db;
+        window.firestore = { collection, doc, setDoc, getDoc, getDocs, onSnapshot, query };
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+        .header p {
+            font-size: 16px;
+            opacity: 0.9;
+        }
+        .sync-status {
+            display: inline-block;
+            padding: 5px 15px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 20px;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+        .sync-status.online {
+            background: rgba(76, 175, 80, 0.3);
+        }
+        .sync-status.offline {
+            background: rgba(244, 67, 54, 0.3);
+        }
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+        .stat-card {
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            padding: 15px 30px;
+            border-radius: 12px;
+            color: white;
+            text-align: center;
+        }
+        .stat-card .number {
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .stat-card .label {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        .filter-tabs {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .filter-tab {
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            border-radius: 25px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+        .filter-tab:hover, .filter-tab.active {
+            background: white;
+            color: #667eea;
+        }
+        .job-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+            gap: 20px;
+        }
+        .job-card {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        .job-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+        }
+        .job-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+        }
+        .job-card.applied::before {
+            background: linear-gradient(90deg, #4caf50, #8bc34a);
+        }
+        .job-card.unavailable::before {
+            background: linear-gradient(90deg, #f44336, #ff5722);
+        }
+        .job-card.interview::before {
+            background: linear-gradient(90deg, #ff9800, #ffc107);
+        }
+        .company-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .company-logo {
+            width: 50px;
+            height: 50px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            margin-right: 15px;
+            flex-shrink: 0;
+        }
+        .company-info h3 {
+            font-size: 18px;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        .company-info .location {
+            font-size: 13px;
+            color: #666;
+        }
+        .job-title {
+            font-size: 15px;
+            color: #444;
+            margin-bottom: 12px;
+            line-height: 1.5;
+            font-weight: 500;
+        }
+        .tags {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 15px;
+        }
+        .tag {
+            padding: 4px 10px;
+            background: #f0f0f0;
+            border-radius: 12px;
+            font-size: 12px;
+            color: #666;
+        }
+        .tag.hot {
+            background: #ffebee;
+            color: #c62828;
+        }
+        .tag.ai {
+            background: #e3f2fd;
+            color: #1565c0;
+        }
+        .link-note {
+            font-size: 12px;
+            color: #ff6b6b;
+            margin-bottom: 12px;
+            padding: 8px;
+            background: #fff5f5;
+            border-radius: 8px;
+        }
+        .actions {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .btn {
+            flex: 1;
+            padding: 10px 16px;
+            border-radius: 8px;
+            text-decoration: none;
+            text-align: center;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.3s;
+            border: none;
+            cursor: pointer;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-primary:hover {
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #666;
+        }
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+        .record-section {
+            border-top: 1px solid #eee;
+            padding-top: 15px;
+        }
+        .status-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .status-label {
+            font-size: 13px;
+            color: #666;
+            white-space: nowrap;
+        }
+        .status-select {
+            flex: 1;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+            background: white;
+            cursor: pointer;
+        }
+        .date-input {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+        .notes-input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+            resize: vertical;
+            min-height: 60px;
+            font-family: inherit;
+        }
+        .save-indicator {
+            font-size: 12px;
+            color: #4caf50;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .save-indicator.show {
+            opacity: 1;
+        }
+        .category-title {
+            color: white;
+            font-size: 20px;
+            margin: 30px 0 15px 0;
+            padding-left: 10px;
+            border-left: 4px solid white;
+        }
+        @media (max-width: 768px) {
+            .job-grid {
+                grid-template-columns: 1fr;
+            }
+            .header h1 {
+                font-size: 24px;
+            }
+        }
+        .loading {
+            text-align: center;
+            color: white;
+            padding: 50px;
+            font-size: 18px;
+        }
+        .device-id-section {
+            background: rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .device-id-section label {
+            color: white;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+        .device-id-section input {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            width: 200px;
+        }
+        .device-id-section button {
+            padding: 8px 20px;
+            margin-left: 10px;
+            background: white;
+            color: #667eea;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .device-id-section p {
+            color: rgba(255,255,255,0.8);
+            font-size: 12px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎯 AI产品校招一键投递清单</h1>
+            <p>2026届应届生专属 | 杭州/上海/深圳 | 云端同步版</p>
+            <div class="sync-status offline" id="syncStatus">🔄 正在连接云端...</div>
+        </div>
+
+        <div class="device-id-section">
+            <label>📱 设备标识（用于多设备同步）：</label>
+            <input type="text" id="deviceIdInput" placeholder="输入你的标识，如：手机/电脑/平板">
+            <button onclick="setDeviceId()">设置</button>
+            <p>💡 提示：在不同设备上使用相同标识即可同步数据</p>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="number" id="totalJobs">45</div>
+                <div class="label">总岗位</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="appliedCount">0</div>
+                <div class="label">已投递</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="pendingCount">45</div>
+                <div class="label">待投递</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="interviewCount">0</div>
+                <div class="label">面试中</div>
+            </div>
+        </div>
+
+        <div class="filter-tabs">
+            <button class="filter-tab active" onclick="filterJobs('all')">全部</button>
+            <button class="filter-tab" onclick="filterJobs('hangzhou')">杭州</button>
+            <button class="filter-tab" onclick="filterJobs('shanghai')">上海</button>
+            <button class="filter-tab" onclick="filterJobs('shenzhen')">深圳</button>
+            <button class="filter-tab" onclick="filterJobs('ai')">纯AI产品</button>
+            <button class="filter-tab" onclick="filterJobs('hot')">热门大厂</button>
+            <button class="filter-tab" onclick="filterJobs('pending')">待投递</button>
+            <button class="filter-tab" onclick="filterJobs('applied')">已投递</button>
+        </div>
+
+        <div id="loading" class="loading">正在从云端加载数据...</div>
+        <div id="jobContainer"></div>
+    </div>
+
+    <script type="module">
+        import { collection, doc, setDoc, getDoc, getDocs, onSnapshot, query } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+
+        // 设备ID管理
+        let deviceId = localStorage.getItem('deviceId') || '';
+        if (deviceId) {
+            document.getElementById('deviceIdInput').value = deviceId;
+        }
+
+        window.setDeviceId = function() {
+            const input = document.getElementById('deviceIdInput');
+            deviceId = input.value.trim() || 'default';
+            localStorage.setItem('deviceId', deviceId);
+            alert('设备标识已设置：' + deviceId);
+            loadDataFromCloud();
+        };
+
+        // 公司数据
+        const companiesData = [
+            {id: "bytedance-1", name: "字节跳动", job: "AI产品经理-国际化广告创意与品牌", location: "上海/深圳/杭州", city: "shanghai shenzhen hangzhou", hot: true, ai: true, category: "互联网大厂", link: "https://jobs.bytedance.com/campus/", color: "#3c8cff"},
+            {id: "bytedance-2", name: "字节跳动", job: "AI产品经理-开发者服务", location: "上海/深圳/杭州", city: "shanghai shenzhen hangzhou", hot: true, ai: true, category: "互联网大厂", link: "https://jobs.bytedance.com/campus/", color: "#3c8cff"},
+            {id: "alibaba-1", name: "阿里巴巴-淘天集团", job: "AI大模型产品经理", location: "杭州", city: "hangzhou", hot: true, ai: true, category: "互联网大厂", link: "https://talent.alibaba.com/campus/position-list", color: "#ff6a00"},
+            {id: "aliyun-1", name: "阿里云", job: "AI产品经理/管培生", location: "杭州/上海", city: "hangzhou shanghai", hot: true, ai: true, category: "互联网大厂", link: "https://careers.aliyun.com/campus/position-list", color: "#ff6a00"},
+            {id: "ant-1", name: "蚂蚁集团", job: "AI产品经理", location: "上海/杭州", city: "shanghai hangzhou", hot: true, ai: true, category: "互联网大厂", link: "https://talent.antgroup.com/campus/position-list", color: "#1677ff"},
+            {id: "tencent-1", name: "腾讯", job: "AI产品经理培训生", location: "深圳/上海", city: "shenzhen shanghai", hot: true, ai: true, category: "互联网大厂", link: "https://join.qq.com/post.html", color: "#0052d9"},
+            {id: "baidu-1", name: "百度", job: "AI产品经理", location: "上海/深圳", city: "shanghai shenzhen", hot: true, ai: true, category: "互联网大厂", link: "https://talent.baidu.com/jobs/list", color: "#2932e1"},
+            {id: "meituan-1", name: "美团", job: "AI产品经理", location: "上海/深圳", city: "shanghai shenzhen", hot: true, ai: true, category: "互联网大厂", link: "https://zhaopin.meituan.com/web/position", color: "#ffc300"},
+            {id: "kuaishou-1", name: "快手", job: "AI产品经理/商城增长产品", location: "杭州", city: "hangzhou", hot: true, ai: true, category: "互联网大厂", link: "https://zhaopin.kuaishou.cn/recruit/e/#/official/index/", color: "#ff6600"},
+            {id: "netease-1", name: "网易有道", job: "AI产品经理/金融AI产品经理", location: "杭州", city: "hangzhou", hot: true, ai: true, category: "互联网大厂", link: "https://hr.163.com/job-list.html", color: "#c30e0e"},
+            {id: "xiaohongshu-1", name: "小红书", job: "商业化AI产品经理/AI搜索产品", location: "上海", city: "shanghai", hot: true, ai: true, category: "互联网大厂", link: "https://job.xiaohongshu.com/campus", color: "#ff2442"},
+            {id: "pdd-1", name: "拼多多", job: "AI产品经理/语音AI/大模型产品", location: "上海", city: "shanghai", hot: true, ai: true, category: "互联网大厂", link: "https://careers.pinduoduo.com/campus/", color: "#e02e24"},
+            {id: "dewu-1", name: "得物App", job: "产品经理/商业培训生", location: "上海", city: "shanghai", hot: true, ai: false, category: "互联网大厂", link: "https://app.mokahr.com/campus-recruitment/dewu/37451#/jobs", color: "#00c8b1"},
+            
+            {id: "youzan-1", name: "有赞", job: "产品经理/SaaS产品/AI产品", location: "杭州", city: "hangzhou", hot: true, ai: false, category: "科技/硬件/AI公司", link: "https://www.youzan.com/campus/", color: "#ff6b00"},
+            {id: "weimob-1", name: "微盟", job: "产品经理/智慧零售产品/AI产品", location: "上海", city: "shanghai", hot: true, ai: false, category: "科技/硬件/AI公司", link: "https://www.weimob.com/campus/", color: "#00a4ff"},
+            {id: "huawei-1", name: "华为", job: "AI产品经理/AI软件开发", location: "上海/深圳/杭州", city: "shanghai shenzhen hangzhou", hot: true, ai: true, category: "科技/硬件/AI公司", link: "https://career.huawei.com/reccampportal/portal5/campus-recruitment.html", color: "#cf0a2c"},
+            {id: "dji-1", name: "大疆", job: "软件产品经理/影像算法产品", location: "深圳/上海", city: "shenzhen shanghai", hot: true, ai: false, category: "科技/硬件/AI公司", link: "https://we.dji.com/zh-CN", color: ""},
+            {id: "sensetime-1", name: "商汤科技", job: "AI领航员-IAG智能驾驶产品经理", location: "上海", city: "shanghai", hot: true, ai: true, category: "科技/硬件/AI公司", link: "https://hr.sensetime.com/SU62e55c130d5d43a48e7f4eb6/position", color: "#ff6b00"},
+            
+            {id: "mihoyo-1", name: "米哈游", job: "AI产品经理/企业产品经理/高级AI产品经理", location: "上海", city: "shanghai", hot: true, ai: true, category: "游戏/娱乐", link: "https://jobs.mihoyo.com/campus/", color: "#4a90e2"},
+            {id: "bilibili-1", name: "哔哩哔哩", job: "产品经理/内容策略产品/商业化产品", location: "上海", city: "shanghai", hot: true, ai: false, category: "游戏/娱乐", link: "https://jobs.bilibili.com/campus/", color: "#00a1d6"},
+            {id: "lingxi-1", name: "灵犀互娱", job: "产品经理/游戏策划/AI产品", location: "广州/杭州", city: "hangzhou", hot: true, ai: false, category: "游戏/娱乐", link: "https://www.lingxigames.com/campus/", color: "#ff6b00"},
+            {id: "papegames-1", name: "叠纸游戏", job: "产品经理/游戏策划/AI算法", location: "上海", city: "shanghai", hot: true, ai: false, category: "游戏/娱乐", link: "https://www.papegames.com/campus/", color: "#ff6b9d"},
+            {id: "funplus-1", name: "趣加FunPlus", job: "产品策划/游戏策划/AI产品", location: "上海/北京", city: "shanghai", hot: true, ai: false, category: "游戏/娱乐", link: "https://www.funplus.com/campus/", color: "#ff6b00"},
+            
+            {id: "lixiang-1", name: "理想汽车", job: "AI产品经理/智能座舱产品/自动驾驶产品", location: "上海/杭州", city: "shanghai hangzhou", hot: true, ai: true, category: "新能源汽车/智能硬件", link: "https://www.lixiang.com/campus/", color: "#ff6b00"},
+            {id: "xpeng-1", name: "小鹏汽车", job: "AI产品经理/智能座舱产品/探索者计划", location: "上海/深圳", city: "shanghai shenzhen", hot: true, ai: true, category: "新能源汽车/智能硬件", link: "https://www.xiaopeng.com/campus/", color: "#00d6c2"},
+            {id: "byd-1", name: "比亚迪", job: "AI产品经理/智能座舱产品/车联网产品", location: "深圳", city: "shenzhen", hot: true, ai: true, category: "新能源汽车/智能硬件", link: "https://hr.byd.com/campus/", color: "#0066cc"},
+            {id: "nio-1", name: "蔚来汽车", job: "AI产品经理/智能座舱产品", location: "上海", city: "shanghai", hot: false, ai: true, category: "新能源汽车/智能硬件", link: "https://nio.jobs.feishu.cn/campus/", color: "#0066ff"},
+            
+            {id: "ctrip-1", name: "携程集团", job: "产品经理/AI产品/数据产品", location: "上海", city: "shanghai", hot: true, ai: false, category: "旅游/本地生活", link: "https://campus.ctrip.com/", color: "#2577e3"},
+            {id: "hellobike-1", name: "哈啰出行", job: "产品经理/算法产品/数据产品", location: "上海", city: "shanghai", hot: true, ai: false, category: "旅游/本地生活", link: "https://hellobike.zhiye.com/campus/", color: "#00b0ff"},
+            {id: "ddmc-1", name: "叮咚买菜", job: "产品经理/策略产品/数据产品", location: "上海", city: "shanghai", hot: true, ai: false, category: "旅游/本地生活", link: "https://www.ddmc.com/campus/", color: "#00c853"},
+            
+            {id: "sf-1", name: "顺丰科技", job: "AI产品经理(LLM/物流)/产品经理", location: "深圳", city: "shenzhen", hot: true, ai: true, category: "物流/供应链", link: "https://www.sf-tech.com.cn/campus/", color: "#000000"},
+            {id: "cainiao-1", name: "菜鸟网络", job: "智能产品经理/物流AI产品", location: "杭州", city: "hangzhou", hot: true, ai: true, category: "物流/供应链", link: "https://www.cainiao.com/campus/", color: "#00c853"},
+            
+            {id: "th-1", name: "同花顺", job: "AI产品经理/项目经理/AI应用产品", location: "杭州", city: "hangzhou", hot: true, ai: true, category: "金融科技", link: "https://campus.10jqka.com.cn/", color: "#ff6a00"},
+            {id: "pingan-1", name: "平安科技/平安银行", job: "AI产品经理/AI产品运营经理/金橙计划", location: "深圳", city: "shenzhen", hot: true, ai: true, category: "金融科技", link: "https://hr.pingan.com/campus/", color: "#ff6b00"},
+            {id: "futu-1", name: "富途", job: "产品经理/金融产品经理", location: "深圳", city: "shenzhen", hot: false, ai: false, category: "金融科技", link: "https://www.futunn.com/campus/", color: "#ff6b00"},
+        ];
+
+        // 渲染公司卡片
+        function renderJobs(filter = 'all') {
+            const container = document.getElementById('jobContainer');
+            container.innerHTML = '';
+            
+            let currentCategory = '';
+            let visibleCount = 0;
+            
+            companiesData.forEach(company => {
+                // 过滤逻辑
+                if (filter !== 'all') {
+                    if (filter === 'hangzhou' && !company.city.includes('hangzhou')) return;
+                    if (filter === 'shanghai' && !company.city.includes('shanghai')) return;
+                    if (filter === 'shenzhen' && !company.city.includes('shenzhen')) return;
+                    if (filter === 'ai' && !company.ai) return;
+                    if (filter === 'hot' && !company.hot) return;
+                }
+                
+                // 分类标题
+                if (company.category !== currentCategory) {
+                    currentCategory = company.category;
+                    const categoryTitle = document.createElement('div');
+                    categoryTitle.className = 'category-title';
+                    categoryTitle.textContent = getCategoryIcon(currentCategory) + ' ' + currentCategory;
+                    container.appendChild(categoryTitle);
+                }
+                
+                const card = createJobCard(company);
+                container.appendChild(card);
+                visibleCount++;
+            });
+            
+            // 更新统计
+            updateStats();
+        }
+
+        function getCategoryIcon(category) {
+            const icons = {
+                '互联网大厂': '🏢',
+                '科技/硬件/AI公司': '🏭',
+                '游戏/娱乐': '🎮',
+                '新能源汽车/智能硬件': '🚗',
+                '旅游/本地生活': '🏖️',
+                '物流/供应链': '📦',
+                '金融科技': '💰'
+            };
+            return icons[category] || '📋';
+        }
+
+        function createJobCard(company) {
+            const card = document.createElement('div');
+            card.className = 'job-card';
+            card.dataset.id = company.id;
+            card.dataset.location = company.city;
+            card.dataset.hot = company.hot;
+            card.dataset.ai = company.ai;
+            
+            const logoStyle = company.color ? `background: ${company.color};` : 'background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);';
+            
+            card.innerHTML = `
+                <div class="company-header">
+                    <div class="company-logo" style="${logoStyle}">${company.name.substring(0, 2)}</div>
+                    <div class="company-info">
+                        <h3>${company.name}</h3>
+                        <div class="location">📍 ${company.location}</div>
+                    </div>
+                </div>
+                <div class="job-title">${company.job}</div>
+                <div class="tags">
+                    ${company.hot ? '<span class="tag hot">热门大厂</span>' : ''}
+                    ${company.ai ? '<span class="tag ai">纯AI产品</span>' : ''}
+                    <span class="tag">2026校招</span>
+                </div>
+                <div class="link-note">⚠️ 需登录后搜索岗位</div>
+                <div class="actions">
+                    <a href="${company.link}" target="_blank" class="btn btn-primary">进入官网</a>
+                    <a href="https://www.nowcoder.com/discuss?keyword=${encodeURIComponent(company.name + '内推')}" target="_blank" class="btn btn-secondary">找内推</a>
+                </div>
+                <div class="record-section">
+                    <div class="status-row">
+                        <span class="status-label">投递状态:</span>
+                        <select class="status-select" onchange="updateJobStatus('${company.id}', this.value)">
+                            <option value="pending">待投递</option>
+                            <option value="applied">已投递</option>
+                            <option value="unavailable">已截止/无法投递</option>
+                            <option value="interview">面试中</option>
+                            <option value="offer">已拿offer</option>
+                            <option value="rejected">已挂</option>
+                        </select>
+                        <span class="save-indicator" id="save-${company.id}">已同步</span>
+                    </div>
+                    <div class="status-row">
+                        <span class="status-label">投递日期:</span>
+                        <input type="date" class="date-input" onchange="saveDate('${company.id}', this.value)">
+                    </div>
+                    <div class="status-row">
+                        <textarea class="notes-input" placeholder="记录投递进度、笔试/面试情况、备注信息..." onblur="saveNotes('${company.id}', this.value)"></textarea>
+                    </div>
+                </div>
+            `;
+            
+            return card;
+        }
+
+        // 更新状态到云端
+        window.updateJobStatus = async function(jobId, status) {
+            if (!deviceId) {
+                alert('请先设置设备标识！');
+                return;
+            }
+            
+            const indicator = document.getElementById(`save-${jobId}`);
+            indicator.textContent = '同步中...';
+            indicator.classList.add('show');
+            
+            try {
+                await setDoc(doc(window.db, 'jobs', `${deviceId}_${jobId}`), {
+                    jobId: jobId,
+                    deviceId: deviceId,
+                    status: status,
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+                
+                indicator.textContent = '已同步';
+                updateCardStyle(jobId, status);
+                updateStats();
+            } catch (error) {
+                console.error('同步失败:', error);
+                indicator.textContent = '同步失败';
+            }
+            
+            setTimeout(() => indicator.classList.remove('show'), 2000);
+        };
+
+        window.saveDate = async function(jobId, date) {
+            if (!deviceId) return;
+            
+            try {
+                await setDoc(doc(window.db, 'jobs', `${deviceId}_${jobId}`), {
+                    jobId: jobId,
+                    deviceId: deviceId,
+                    applyDate: date,
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+            } catch (error) {
+                console.error('保存日期失败:', error);
+            }
+        };
+
+        window.saveNotes = async function(jobId, notes) {
+            if (!deviceId) return;
+            
+            try {
+                await setDoc(doc(window.db, 'jobs', `${deviceId}_${jobId}`), {
+                    jobId: jobId,
+                    deviceId: deviceId,
+                    notes: notes,
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+            } catch (error) {
+                console.error('保存备注失败:', error);
+            }
+        };
+
+        function updateCardStyle(jobId, status) {
+            const card = document.querySelector(`[data-id="${jobId}"]`);
+            if (card) {
+                card.classList.remove('applied', 'unavailable', 'interview');
+                if (status === 'applied') card.classList.add('applied');
+                if (status === 'unavailable') card.classList.add('unavailable');
+                if (status === 'interview') card.classList.add('interview');
+            }
+        }
+
+        // 从云端加载数据
+        async function loadDataFromCloud() {
+            if (!deviceId) {
+                document.getElementById('loading').textContent = '请设置设备标识以同步数据';
+                renderJobs();
+                return;
+            }
+            
+            try {
+                const q = query(collection(window.db, 'jobs'));
+                const querySnapshot = await getDocs(q);
+                
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    if (data.deviceId === deviceId) {
+                        // 更新UI
+                        const card = document.querySelector(`[data-id="${data.jobId}"]`);
+                        if (card) {
+                            const statusSelect = card.querySelector('.status-select');
+                            const dateInput = card.querySelector('.date-input');
+                            const notesInput = card.querySelector('.notes-input');
+                            
+                            if (data.status && statusSelect) {
+                                statusSelect.value = data.status;
+                                updateCardStyle(data.jobId, data.status);
+                            }
+                            if (data.applyDate && dateInput) dateInput.value = data.applyDate;
+                            if (data.notes && notesInput) notesInput.value = data.notes;
+                        }
+                    }
+                });
+                
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('syncStatus').textContent = '✅ 已连接云端';
+                document.getElementById('syncStatus').classList.remove('offline');
+                document.getElementById('syncStatus').classList.add('online');
+                
+                updateStats();
+            } catch (error) {
+                console.error('加载数据失败:', error);
+                document.getElementById('loading').textContent = '加载失败，请检查网络';
+            }
+        }
+
+        // 实时监听数据变化
+        function setupRealtimeListener() {
+            if (!deviceId) return;
+            
+            onSnapshot(collection(window.db, 'jobs'), (snapshot) => {
+                snapshot.docChanges().forEach((change) => {
+                    const data = change.doc.data();
+                    if (data.deviceId === deviceId && change.type !== 'removed') {
+                        const card = document.querySelector(`[data-id="${data.jobId}"]`);
+                        if (card) {
+                            const statusSelect = card.querySelector('.status-select');
+                            const dateInput = card.querySelector('.date-input');
+                            const notesInput = card.querySelector('.notes-input');
+                            
+                            if (data.status && statusSelect && statusSelect.value !== data.status) {
+                                statusSelect.value = data.status;
+                                updateCardStyle(data.jobId, data.status);
+                            }
+                            if (data.applyDate && dateInput && dateInput.value !== data.applyDate) {
+                                dateInput.value = data.applyDate;
+                            }
+                            if (data.notes && notesInput && notesInput.value !== data.notes) {
+                                notesInput.value = data.notes;
+                            }
+                        }
+                    }
+                });
+                updateStats();
+            });
+        }
+
+        function updateStats() {
+            let applied = 0, unavailable = 0, interview = 0, offer = 0, rejected = 0;
+            
+            document.querySelectorAll('.status-select').forEach(select => {
+                const value = select.value;
+                if (value === 'applied') applied++;
+                if (value === 'unavailable') unavailable++;
+                if (value === 'interview') interview++;
+                if (value === 'offer') offer++;
+                if (value === 'rejected') rejected++;
+            });
+            
+            const total = companiesData.length;
+            const pending = total - applied - unavailable - offer - rejected;
+            
+            document.getElementById('appliedCount').textContent = applied;
+            document.getElementById('pendingCount').textContent = pending;
+            document.getElementById('interviewCount').textContent = interview + offer;
+        }
+
+        window.filterJobs = function(filter) {
+            document.querySelectorAll('.filter-tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+            renderJobs(filter);
+            loadDataFromCloud();
+        };
+
+        // 初始化
+        window.addEventListener('load', () => {
+            renderJobs();
+            if (deviceId) {
+                loadDataFromCloud();
+                setupRealtimeListener();
+            } else {
+                document.getElementById('loading').style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
